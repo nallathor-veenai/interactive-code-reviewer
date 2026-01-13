@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>E-ink Reviewer</title>
+    <link rel="stylesheet" href="/static/css/eink.css">
+</head>
+
+<body>
+    <div class="container">
+        <div class="controls">
+            <button onclick="window.location.href='/'">Home</button>
+            <button onclick="clearCanvas()">Clear</button>
+            <button onclick="saveComments('{{reviewId}}')">Save</button>
+            <button onclick="alert('Merge Triggered')">Merge</button>
+        </div>
+
+        <h1>Review: {{repoName}}</h1>
+
+        <div class="diff-container">
+            <canvas id="ink-canvas"></canvas>
+            <!-- Content will be injected dynamically by JavaScript -->
+            <div id="diff-content">
+                <div class="diff-line">...</div>
+            </div>
+        </div>
+
+        <div class="controls">
+            <button id="btn-prev" onclick="prevPage()">Prev Page</button>
+            <button id="btn-next" onclick="nextPage()">Next Page</button>
+        </div>
+    </div>
+    <script src="/static/js/ink.js"></script>
+    <script>
+        // Inject ReviewID dynamically
+        const reviewId = "{{reviewId}}";
+        // Inject Diff Data
+        const diffData = {{diffData}};
+        console.log("Diff Data:", diffData);
+
+        let currentPage = 0;
+        const LINES_PER_PAGE = 20;
+        let flattenedLines = [];
+
+        function preprocessDiffs() {
+            flattenedLines = [];
+            diffData.forEach(file => {
+                flattenedLines.push({ type: 'header', content: `File: ${file.oldPath} -> ${file.newPath}` });
+                file.hunks.forEach(hunk => {
+                    flattenedLines.push({ type: 'hunk-header', content: hunk.header });
+                    hunk.lines.forEach(line => {
+                        let className = "diff-line";
+                        if (line.origin === '+') className += " diff-add";
+                        if (line.origin === '-') className += " diff-del";
+                        flattenedLines.push({
+                            type: 'code',
+                            content: line.origin + line.content,
+                            className: className
+                        });
+                    });
+                });
+            });
+        }
+
+        function renderPage() {
+            const container = document.getElementById('diff-content');
+            container.innerHTML = '';
+
+            const start = currentPage * LINES_PER_PAGE;
+            const end = Math.min(start + LINES_PER_PAGE, flattenedLines.length);
+
+            for (let i = start; i < end; i++) {
+                const line = flattenedLines[i];
+                const div = document.createElement('div');
+                div.className = "diff-line"; // Base class
+                if (line.type === 'header') {
+                    div.style.fontWeight = 'bold';
+                    div.style.marginTop = '10px';
+                    div.textContent = line.content;
+                } else if (line.type === 'hunk-header') {
+                    div.style.color = '#888';
+                    div.textContent = line.content;
+                } else {
+                    div.className = line.className;
+                    div.textContent = line.content;
+                }
+                container.appendChild(div);
+            }
+
+            // Update buttons
+            document.getElementById('btn-prev').disabled = currentPage === 0;
+            document.getElementById('btn-next').disabled = end >= flattenedLines.length;
+
+            // Resize canvas to match the new content height
+            if (typeof resizeCanvas === 'function') resizeCanvas();
+            else clearCanvas();
+        }
+
+        function nextPage() {
+            if ((currentPage + 1) * LINES_PER_PAGE < flattenedLines.length) {
+                currentPage++;
+                renderPage();
+            }
+        }
+
+        function prevPage() {
+            if (currentPage > 0) {
+                currentPage--;
+                renderPage();
+            }
+        }
+
+        window.onload = function () {
+            if (typeof initCanvas === 'function') initCanvas();
+            preprocessDiffs();
+            renderPage();
+        };
+    </script>
+</body>
+
+</html>
